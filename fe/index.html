@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Produk - DOKU Store</title>
+  <style>
+    :root {
+      --doku-red: #e31e24;
+      --doku-dark: #1a1a2e;
+      --bg: #f8fafc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      margin: 0;
+      min-height: 100vh;
+      color: var(--doku-dark);
+    }
+    .nav {
+      background: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,.08);
+      padding: 16px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .nav h1 { margin: 0; font-size: 1.25rem; color: var(--doku-red); }
+    .nav-links { display: flex; gap: 16px; align-items: center; }
+    .nav-links a {
+      color: var(--doku-dark);
+      text-decoration: none;
+      font-weight: 500;
+      padding: 8px 14px;
+      border-radius: 8px;
+      transition: background .2s;
+    }
+    .nav-links a:hover { background: #f1f5f9; }
+    .nav-links a.active { background: var(--doku-red); color: #fff; }
+    .cart-btn {
+      background: var(--doku-red);
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 8px;
+      text-decoration: none;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .cart-btn .badge {
+      background: rgba(255,255,255,.3);
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: .85rem;
+    }
+    .container { max-width: 1200px; margin: 0 auto; padding: 32px 24px; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 24px;
+    }
+    .card {
+      background: #fff;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 2px 12px rgba(0,0,0,.06);
+      transition: transform .2s, box-shadow .2s;
+    }
+    .card:hover { transform: translateY(-4px); box-shadow: 0 8px 24px rgba(0,0,0,.1); }
+    .card.highlight { box-shadow: 0 0 0 3px #16a34a; border: 2px solid #16a34a; }
+    .card-img {
+      aspect-ratio: 1;
+      object-fit: cover;
+      width: 100%;
+      background: #f1f5f9;
+    }
+    .card-body { padding: 20px; }
+    .card-body h3 { margin: 0 0 8px; font-size: 1.1rem; line-height: 1.4; }
+    .card-body p { margin: 0 0 16px; font-size: .9rem; color: #64748b; line-height: 1.5; }
+    .card-footer { display: flex; justify-content: space-between; align-items: center; }
+    .price { font-size: 1.2rem; font-weight: 700; color: var(--doku-red); }
+    .btn-add {
+      background: var(--doku-red);
+      color: #fff;
+      border: none;
+      padding: 10px 18px;
+      border-radius: 10px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: .9rem;
+    }
+    .btn-add:hover { opacity: .9; }
+    .btn-add:disabled { opacity: .6; cursor: not-allowed; }
+    .loading { text-align: center; padding: 48px; color: #64748b; }
+    .empty { text-align: center; padding: 64px 24px; color: #64748b; }
+  </style>
+</head>
+<body>
+  <nav class="nav">
+    <h1>DOKU Store</h1>
+    <div class="nav-links">
+      <a href="index.html" class="active">Produk</a>
+      <a href="checkout.html">Checkout</a>
+      <a href="history.html">Riwayat</a>
+      <a href="checkout.html" class="cart-btn">Keranjang <span class="badge" id="cartCount">0</span></a>
+    </div>
+  </nav>
+
+  <main class="container">
+    <div class="grid" id="productGrid">
+      <div class="loading">Memuat produk...</div>
+    </div>
+  </main>
+
+  <script>
+    const API = window.API_BASE || '';
+    const CART_KEY = 'go_doku_cart';
+
+    function getCart() {
+      try { return JSON.parse(localStorage.getItem(CART_KEY) || '[]'); }
+      catch { return []; }
+    }
+    function saveCart(cart) {
+      localStorage.setItem(CART_KEY, JSON.stringify(cart));
+      updateCartBadge();
+    }
+    function addToCart(productId, qty) {
+      qty = qty || 1;
+      var cart = getCart();
+      var found = false;
+      for (var i = 0; i < cart.length; i++) {
+        if (cart[i].product_id === productId) {
+          cart[i].quantity += qty;
+          found = true;
+          break;
+        }
+      }
+      if (!found) cart.push({ product_id: productId, quantity: qty });
+      saveCart(cart);
+    }
+    function updateCartBadge() {
+      var cart = getCart();
+      var count = 0;
+      for (var i = 0; i < cart.length; i++) count += cart[i].quantity;
+      document.getElementById('cartCount').textContent = count;
+    }
+
+    async function loadProducts() {
+      var grid = document.getElementById('productGrid');
+      try {
+        var r = await fetch(API + '/api/products');
+        var json = await r.json();
+        if (!json.data || json.data.length === 0) {
+          grid.innerHTML = '<div class="empty">Belum ada produk.</div>';
+          return;
+        }
+        var html = '';
+        for (var i = 0; i < json.data.length; i++) {
+          var p = json.data[i];
+          var img = p.image_url || 'https://via.placeholder.com/400?text=Produk';
+          html += '<div class="card" data-product-id="' + p.id + '"><img src="' + img + '" alt="" class="card-img" loading="lazy"><div class="card-body"><h3>' + p.name + '</h3><p>' + (p.description || '') + '</p><div class="card-footer"><span class="price">Rp ' + Number(p.price).toLocaleString('id-ID') + '</span><button class="btn-add" onclick="addToCart(' + p.id + ')">+ Keranjang</button></div></div></div>';
+        }
+        grid.innerHTML = html;
+        var highlightIds = (new URLSearchParams(location.search).get('highlight') || '').split(',').filter(Boolean);
+        if (highlightIds.length) {
+          for (var j = 0; j < highlightIds.length; j++) {
+            var el = document.querySelector('.card[data-product-id="' + highlightIds[j] + '"]');
+            if (el) el.classList.add('highlight');
+          }
+          var first = document.querySelector('.card.highlight');
+          if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      } catch (e) {
+        grid.innerHTML = '<div class="empty">Gagal memuat produk: ' + e.message + '</div>';
+      }
+    }
+
+    updateCartBadge();
+    loadProducts();
+  </script>
+</body>
+</html>

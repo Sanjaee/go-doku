@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Checkout - DOKU Store</title>
+  <style>
+    :root {
+      --doku-red: #e31e24;
+      --doku-dark: #1a1a2e;
+      --bg: #f8fafc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      margin: 0;
+      min-height: 100vh;
+      color: var(--doku-dark);
+    }
+    .nav {
+      background: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,.08);
+      padding: 16px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .nav h1 { margin: 0; font-size: 1.25rem; color: var(--doku-red); }
+    .nav-links { display: flex; gap: 16px; }
+    .nav-links a { color: var(--doku-dark); text-decoration: none; font-weight: 500; }
+    .nav-links a:hover { color: var(--doku-red); }
+    .container { max-width: 900px; margin: 0 auto; padding: 32px 24px; }
+    .layout { display: grid; grid-template-columns: 1fr 360px; gap: 32px; }
+    @media (max-width: 768px) { .layout { grid-template-columns: 1fr; } }
+    .card {
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 2px 12px rgba(0,0,0,.06);
+      overflow: hidden;
+    }
+    .card-header { padding: 20px 24px; border-bottom: 1px solid #eee; font-weight: 600; }
+    .card-body { padding: 24px; }
+    .cart-item {
+      display: flex;
+      gap: 16px;
+      padding: 16px 0;
+      border-bottom: 1px solid #f1f5f9;
+    }
+    .cart-item:last-child { border-bottom: none; }
+    .cart-item img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; }
+    .cart-item-info { flex: 1; }
+    .cart-item-name { font-weight: 600; margin-bottom: 4px; }
+    .cart-item-qty { font-size: .9rem; color: #64748b; }
+    .cart-item-price { font-weight: 700; color: var(--doku-red); }
+    .form-group { margin-bottom: 20px; }
+    .form-group label { display: block; font-weight: 600; margin-bottom: 8px; }
+    .form-group input {
+      width: 100%;
+      padding: 12px 14px;
+      border: 2px solid #e2e8f0;
+      border-radius: 10px;
+      font-size: 1rem;
+    }
+    .form-group input:focus { outline: none; border-color: var(--doku-red); }
+    .summary-row { display: flex; justify-content: space-between; padding: 8px 0; }
+    .summary-row.total { font-size: 1.2rem; font-weight: 700; color: var(--doku-red); border-top: 1px solid #eee; margin-top: 12px; padding-top: 16px; }
+    button.submit {
+      width: 100%;
+      padding: 14px;
+      background: var(--doku-red);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 20px;
+    }
+    button.submit:hover { opacity: .95; }
+    button.submit:disabled { opacity: .6; cursor: not-allowed; }
+    .empty {
+      text-align: center;
+      padding: 48px 24px;
+      color: #64748b;
+    }
+    .empty a {
+      color: var(--doku-red);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <nav class="nav">
+    <h1>DOKU Store</h1>
+    <div class="nav-links">
+      <a href="index.html">Produk</a>
+      <a href="checkout.html" style="color:var(--doku-red)">Checkout</a>
+      <a href="history.html">Riwayat</a>
+    </div>
+  </nav>
+
+  <main class="container">
+    <div class="layout">
+      <div class="card">
+        <div class="card-header">Keranjang</div>
+        <div class="card-body" id="cartBody"></div>
+      </div>
+      <div class="card">
+        <div class="card-header">Data Pembeli</div>
+        <div class="card-body">
+          <form id="checkoutForm">
+            <div class="form-group">
+              <label>Nama</label>
+              <input type="text" name="name" required placeholder="Nama lengkap">
+            </div>
+            <div class="form-group">
+              <label>Email</label>
+              <input type="email" name="email" required placeholder="email@example.com">
+            </div>
+            <div id="summary"></div>
+            <button type="submit" class="submit" id="submitBtn" disabled>Lanjut ke Pembayaran</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const API = window.API_BASE || '';
+    const CART_KEY = 'go_doku_cart';
+
+    function getCart() {
+      try { return JSON.parse(localStorage.getItem(CART_KEY) || '[]'); }
+      catch { return []; }
+    }
+    function saveCart(cart) { localStorage.setItem(CART_KEY, JSON.stringify(cart)); }
+    function clearCart() { localStorage.setItem(CART_KEY, '[]'); }
+
+    let productsCache = {};
+    async function loadProductsMap() {
+      if (Object.keys(productsCache).length) return productsCache;
+      const r = await fetch(API + '/api/products');
+      const json = await r.json();
+      (json.data || []).forEach(p => { productsCache[p.id] = p; });
+      return productsCache;
+    }
+
+    function renderCart() {
+      const cart = getCart();
+      const body = document.getElementById('cartBody');
+      const submitBtn = document.getElementById('submitBtn');
+      const summaryEl = document.getElementById('summary');
+
+      if (cart.length === 0) {
+        body.innerHTML = '<div class="empty">Keranjang kosong. <a href="index.html">Belanja dulu</a></div>';
+        summaryEl.innerHTML = '';
+        submitBtn.disabled = true;
+        return;
+      }
+
+      (async () => {
+        await loadProductsMap();
+        let total = 0;
+        const items = [];
+        for (const c of cart) {
+          const p = productsCache[c.product_id];
+          if (!p) continue;
+          const subtotal = p.price * c.quantity;
+          total += subtotal;
+          items.push({ ...c, product: p, subtotal });
+        }
+
+        body.innerHTML = items.map(i => `
+          <div class="cart-item">
+            <img src="${i.product.image_url || 'https://via.placeholder.com/72'}" alt="">
+            <div class="cart-item-info">
+              <div class="cart-item-name">${i.product.name}</div>
+              <div class="cart-item-qty">${i.quantity} x Rp ${Number(i.product.price).toLocaleString('id-ID')}</div>
+            </div>
+            <div class="cart-item-price">Rp ${Number(i.subtotal).toLocaleString('id-ID')}</div>
+          </div>
+        `).join('');
+
+        summaryEl.innerHTML = `
+          <div class="summary-row total">
+            <span>Total</span>
+            <span>Rp ${Number(total).toLocaleString('id-ID')}</span>
+          </div>
+        `;
+        submitBtn.disabled = total < 10000;
+      })();
+    }
+
+    document.getElementById('checkoutForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const cart = getCart();
+      if (cart.length === 0) { alert('Keranjang kosong'); return; }
+
+      const form = e.target;
+      const submitBtn = document.getElementById('submitBtn');
+      submitBtn.disabled = true;
+
+      const items = cart.map(c => ({ product_id: c.product_id, quantity: c.quantity }));
+      const payload = {
+        items,
+        name: form.name.value,
+        email: form.email.value
+      };
+
+      try {
+        const r = await fetch(API + '/api/checkout/cart', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const json = await r.json();
+        if (json.payment_url) {
+          clearCart();
+          window.location.href = json.payment_url;
+          return;
+        }
+        alert(json.error || 'Gagal checkout');
+      } catch (err) {
+        alert('Error: ' + err.message);
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    renderCart();
+  </script>
+</body>
+</html>

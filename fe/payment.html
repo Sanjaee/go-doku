@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Detail Pembayaran - DOKU Store</title>
+  <style>
+    :root {
+      --doku-red: #e31e24;
+      --doku-dark: #1a1a2e;
+      --bg: #f8fafc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      margin: 0;
+      min-height: 100vh;
+      color: var(--doku-dark);
+    }
+    .nav {
+      background: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,.08);
+      padding: 16px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .nav h1 { margin: 0; font-size: 1.25rem; color: var(--doku-red); }
+    .nav-links { display: flex; gap: 16px; }
+    .nav-links a { color: var(--doku-dark); text-decoration: none; font-weight: 500; }
+    .nav-links a:hover { color: var(--doku-red); }
+    .container { max-width: 800px; margin: 0 auto; padding: 32px 24px; }
+    .card {
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 2px 12px rgba(0,0,0,.06);
+      overflow: hidden;
+      margin-bottom: 24px;
+    }
+    .payment-header {
+      padding: 24px;
+      border-bottom: 1px solid #f1f5f9;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+    .payment-header h2 { margin: 0 0 8px; font-size: 1.1rem; }
+    .payment-header .invoice { font-weight: 600; color: var(--doku-dark); }
+    .payment-header .amount { font-size: 1.3rem; font-weight: 700; color: var(--doku-red); }
+    .badge {
+      padding: 8px 16px;
+      border-radius: 10px;
+      font-size: .9rem;
+      font-weight: 600;
+    }
+    .badge.SUCCESS { background: #dcfce7; color: #16a34a; }
+    .badge.PENDING { background: #fef3c7; color: #d97706; }
+    .badge.FAILED, .badge.EXPIRED { background: #fee2e2; color: #e31e24; }
+    .product-list { padding: 0; margin: 0; list-style: none; }
+    .product-item {
+      display: flex;
+      gap: 20px;
+      padding: 20px 24px;
+      border-bottom: 1px solid #f1f5f9;
+    }
+    .product-item:last-child { border-bottom: none; }
+    .product-img {
+      width: 80px;
+      height: 80px;
+      object-fit: cover;
+      border-radius: 10px;
+      background: #f1f5f9;
+    }
+    .product-info { flex: 1; min-width: 0; }
+    .product-info .id { font-size: .85rem; color: #94a3b8; margin-bottom: 4px; }
+    .product-info h3 { margin: 0 0 4px; font-size: 1rem; }
+    .product-info p { margin: 0; font-size: .9rem; color: #64748b; line-height: 1.4; }
+    .product-price { font-weight: 700; color: var(--doku-red); }
+    .actions { padding: 20px 24px; display: flex; gap: 12px; flex-wrap: wrap; }
+    .btn {
+      padding: 12px 20px;
+      border-radius: 10px;
+      font-weight: 600;
+      text-decoration: none;
+      display: inline-block;
+    }
+    .btn-primary { background: var(--doku-red); color: #fff; }
+    .btn-primary:hover { opacity: .9; }
+    .btn-outline { background: #fff; color: var(--doku-dark); border: 2px solid #e2e8f0; }
+    .btn-outline:hover { border-color: var(--doku-red); color: var(--doku-red); }
+    .loading { text-align: center; padding: 48px; color: #64748b; }
+    .empty { text-align: center; padding: 48px 24px; color: #64748b; }
+  </style>
+</head>
+<body>
+  <nav class="nav">
+    <h1>DOKU Store</h1>
+    <div class="nav-links">
+      <a href="index.html">Produk</a>
+      <a href="checkout.html">Checkout</a>
+      <a href="history.html">Riwayat</a>
+    </div>
+  </nav>
+
+  <main class="container">
+    <h2 style="margin:0 0 24px">Detail Pembayaran</h2>
+    <div id="content">
+      <div class="loading">Memuat data pembayaran...</div>
+    </div>
+  </main>
+
+  <script>
+    const API = window.API_BASE || '';
+    const params = new URLSearchParams(location.search);
+    const invoice = params.get('invoice');
+    const statusParam = params.get('status');
+    const productIdsParam = params.get('product_ids') || '';
+    const error = params.get('error');
+
+    async function loadPayment() {
+      const content = document.getElementById('content');
+      if (!invoice) {
+        let msg = 'Invoice tidak ditemukan.';
+        if (error === 'not_found') msg = 'Pembayaran tidak ditemukan.';
+        if (error === 'no_invoice') msg = 'Callback tanpa nomor invoice. Pastikan DOKU mengirim parameter invoice_number atau order_id di URL redirect. <a href="history.html">Lihat riwayat</a> untuk status pembayaran.';
+        content.innerHTML = '<div class="empty">' + msg + ' <a href="history.html">Lihat riwayat</a> atau <a href="index.html">belanja</a>.</div>';
+        return;
+      }
+
+      try {
+        const r = await fetch(API + '/api/payment/' + encodeURIComponent(invoice));
+        if (!r.ok) {
+          content.innerHTML = '<div class="empty">Pembayaran tidak ditemukan. <a href="history.html">Lihat riwayat</a></div>';
+          return;
+        }
+        const payment = await r.json();
+        const status = (statusParam || payment.status || 'PENDING').toUpperCase();
+        const productIds = (productIdsParam || payment.product_ids || '').split(',').map(s => s.trim()).filter(Boolean);
+
+        let productsHtml = '';
+        if (productIds.length > 0) {
+          const products = [];
+          for (const id of productIds) {
+            try {
+              const pr = await fetch(API + '/api/products/' + id);
+              if (pr.ok) {
+                const j = await pr.json();
+                const p = j.data || j;
+                const img = p.image_url || 'https://via.placeholder.com/160?text=Produk';
+                products.push({
+                  id: p.id,
+                  name: p.name,
+                  description: p.description || '',
+                  price: p.price,
+                  image_url: img
+                });
+              } else {
+                products.push({ id: id, name: 'Produk #' + id, description: '', price: 0, image_url: '' });
+              }
+            } catch (e) {
+              products.push({ id: id, name: 'Produk #' + id, description: '', price: 0, image_url: '' });
+            }
+          }
+          productsHtml = '<ul class="product-list">' + products.map(p => `
+            <li class="product-item">
+              <img src="${p.image_url}" alt="" class="product-img" loading="lazy">
+              <div class="product-info">
+                <div class="id">ID: ${p.id}</div>
+                <h3>${p.name}</h3>
+                ${p.description ? '<p>' + p.description + '</p>' : ''}
+              </div>
+              <div class="product-price">Rp ${Number(p.price).toLocaleString('id-ID')}</div>
+            </li>
+          `).join('') + '</ul>';
+        } else {
+          productsHtml = '<div class="empty" style="padding:24px">Tidak ada detail produk.</div>';
+        }
+
+        const highlight = productIds.length ? '?highlight=' + productIds.join(',') : '';
+        content.innerHTML = `
+          <div class="card">
+            <div class="payment-header">
+              <div>
+                <div class="invoice">${payment.invoice_number}</div>
+                <div style="font-size:.9rem;color:#64748b">${payment.description || '-'}</div>
+                ${payment.created_at ? '<div style="font-size:.85rem;color:#94a3b8;margin-top:8px">' + new Date(payment.created_at).toLocaleDateString('id-ID', { day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }) + '</div>' : ''}
+              </div>
+              <div style="text-align:right">
+                <span class="badge ${status}">${status}</span>
+                <div class="amount" style="margin-top:12px">Rp ${Number(payment.amount || 0).toLocaleString('id-ID')}</div>
+              </div>
+            </div>
+            ${productsHtml}
+            <div class="actions">
+              <a href="index.html${highlight}" class="btn btn-primary">Lihat Produk</a>
+              <a href="history.html" class="btn btn-outline">Riwayat Pembayaran</a>
+            </div>
+          </div>
+        `;
+      } catch (e) {
+        content.innerHTML = '<div class="empty">Gagal memuat: ' + e.message + '</div>';
+      }
+    }
+
+    loadPayment();
+  </script>
+</body>
+</html>

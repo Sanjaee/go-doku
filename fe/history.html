@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Riwayat Pembayaran - DOKU Store</title>
+  <style>
+    :root {
+      --doku-red: #e31e24;
+      --doku-dark: #1a1a2e;
+      --bg: #f8fafc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      margin: 0;
+      min-height: 100vh;
+      color: var(--doku-dark);
+    }
+    .nav {
+      background: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,.08);
+      padding: 16px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .nav h1 { margin: 0; font-size: 1.25rem; color: var(--doku-red); }
+    .nav-links { display: flex; gap: 16px; }
+    .nav-links a { color: var(--doku-dark); text-decoration: none; font-weight: 500; }
+    .nav-links a:hover { color: var(--doku-red); }
+    .container { max-width: 800px; margin: 0 auto; padding: 32px 24px; }
+    .filters {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+    .filter-btn {
+      padding: 10px 18px;
+      border: 2px solid #e2e8f0;
+      background: #fff;
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: 500;
+      transition: all .2s;
+    }
+    .filter-btn:hover { border-color: var(--doku-red); color: var(--doku-red); }
+    .filter-btn.active { background: var(--doku-red); border-color: var(--doku-red); color: #fff; }
+    .card {
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 2px 12px rgba(0,0,0,.06);
+      overflow: hidden;
+      margin-bottom: 16px;
+    }
+    .history-item {
+      padding: 20px 24px;
+      border-bottom: 1px solid #f1f5f9;
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 16px;
+      align-items: center;
+    }
+    .history-item:last-child { border-bottom: none; }
+    @media (max-width: 600px) {
+      .history-item { grid-template-columns: 1fr; }
+    }
+    .history-item .info { min-width: 0; }
+    .history-item .invoice { font-weight: 600; margin-bottom: 4px; }
+    .history-item .desc { font-size: .9rem; color: #64748b; }
+    .history-item .amount { font-weight: 700; color: var(--doku-red); white-space: nowrap; }
+    .history-item .date { font-size: .85rem; color: #94a3b8; }
+    .badge {
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: .85rem;
+      font-weight: 600;
+    }
+    .badge.SUCCESS { background: #dcfce7; color: #16a34a; }
+    .badge.PENDING { background: #fef3c7; color: #d97706; }
+    .badge.FAILED, .badge.EXPIRED { background: #fee2e2; color: #e31e24; }
+    .empty { text-align: center; padding: 48px 24px; color: #64748b; }
+    .loading { text-align: center; padding: 48px; color: #64748b; }
+  </style>
+</head>
+<body>
+  <nav class="nav">
+    <h1>DOKU Store</h1>
+    <div class="nav-links">
+      <a href="index.html" id="navProduk">Produk</a>
+      <a href="checkout.html">Checkout</a>
+      <a href="history.html" style="color:var(--doku-red)">Riwayat</a>
+      <a href="index.html" id="navBack">Kembali ke Produk</a>
+    </div>
+  </nav>
+
+  <main class="container">
+    <h2 style="margin:0 0 24px">Riwayat Pembayaran</h2>
+    <div class="filters">
+      <button class="filter-btn active" data-status="">Semua</button>
+      <button class="filter-btn" data-status="SUCCESS">Sukses</button>
+      <button class="filter-btn" data-status="PENDING">Pending</button>
+      <button class="filter-btn" data-status="FAILED">Gagal</button>
+      <button class="filter-btn" data-status="EXPIRED">Kedaluwarsa</button>
+    </div>
+    <div id="historyList">
+      <div class="loading">Memuat riwayat...</div>
+    </div>
+  </main>
+
+  <script>
+    const API = window.API_BASE || '';
+    const urlParams = new URLSearchParams(location.search);
+    const productIds = urlParams.get('product_ids') || '';
+    const invoiceParam = urlParams.get('invoice') || '';
+    const statusParam = urlParams.get('status') || '';
+    // Jika status SUCCESS (dari callback pembayaran sukses), redirect ke produk dengan highlight
+    if (statusParam === 'SUCCESS' && productIds) {
+      location.replace('index.html?highlight=' + productIds);
+    }
+    if (productIds) {
+      var link = 'index.html?highlight=' + productIds;
+      document.getElementById('navProduk').href = link;
+      document.getElementById('navBack').href = link;
+    } else {
+      document.getElementById('navBack').style.display = 'none';
+    }
+
+    async function loadHistory(status = '') {
+      const list = document.getElementById('historyList');
+      const url = status ? API + '/api/payments?status=' + encodeURIComponent(status) : API + '/api/payments';
+      try {
+        const r = await fetch(url);
+        const json = await r.json();
+        const payments = json.data || [];
+        if (payments.length === 0) {
+          list.innerHTML = '<div class="empty">Belum ada riwayat pembayaran.</div>';
+          return;
+        }
+        list.innerHTML = payments.map(p => {
+          const d = new Date(p.created_at);
+          const dateStr = d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+          return `
+            <div class="card">
+              <div class="history-item">
+                <div class="info">
+                  <div class="invoice">${p.invoice_number}</div>
+                  <div class="desc">${p.description || '-'}</div>
+                  <div class="date">${dateStr}</div>
+                </div>
+                <div class="amount">Rp ${Number(p.amount).toLocaleString('id-ID')}</div>
+                <span class="badge ${p.status}">${p.status}</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch (e) {
+        list.innerHTML = '<div class="empty">Gagal memuat: ' + e.message + '</div>';
+      }
+      // Scroll ke invoice detail jika dari callback
+      if (invoiceParam) {
+        const el = document.querySelector(`[data-invoice="${invoiceParam}"]`);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.style.boxShadow = '0 0 0 3px var(--doku-red)';
+          el.style.borderRadius = '16px';
+        }
+      }
+    }
+
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        loadHistory(btn.dataset.status);
+      });
+    });
+
+    if (statusParam) {
+      const btn = document.querySelector(`.filter-btn[data-status="${statusParam}"]`);
+      if (btn) {
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+      }
+    }
+    loadHistory(statusParam);
+  </script>
+</body>
+</html>
