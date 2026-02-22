@@ -1,0 +1,45 @@
+# Environment & secrets
+.env
+!.env.example
+
+# Go
+be/server
+be/server.exe
+*.exe
+*.dll
+*.so
+*.dylib
+vendor/
+
+# SQLite / local DB
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+be/payment.db
+
+# Build & binaries
+/dist/
+/build/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE & editors
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Logs
+*.log
+logs/
+
+# Docker (optional: uncomment if you want to ignore compose overrides)
+# docker-compose.override.yml
+
+# Cursor
+.cursor/

@@ -1,0 +1,43 @@
+services:
+  be:
+    build: ./be
+    ports:
+      - "8080:8080"
+    environment:
+      - DOKU_CLIENT_ID=${DOKU_CLIENT_ID:-MCH-0001-XXXXXXXXXXXXXXXX}
+      - DOKU_SECRET_KEY=${DOKU_SECRET_KEY}
+      - DOKU_BASE_URL=${DOKU_BASE_URL:-https://api-sandbox.doku.com}
+      - CALLBACK_URL=${CALLBACK_URL:-http://localhost:8080/payment/callback}
+      - NOTIFY_URL=${NOTIFY_URL:-http://localhost:8080/payment/notify}
+      - FE_URL=${FE_URL:-http://localhost:3000}
+      - DATABASE_DSN=${DATABASE_DSN:-host=postgres user=postgres password=postgres dbname=payment_db port=5432 sslmode=disable}
+      - PORT=8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: payment_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  fe:
+    build: ./fe
+    ports:
+      - "3000:80"
+    depends_on:
+      - be
+
+volumes:
+  postgres_data:
